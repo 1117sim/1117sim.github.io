@@ -320,6 +320,7 @@
   body.many .tcard .big,body.many .teamcard .big{font-size:2.2em}
   .sndbtn{position:fixed;left:14px;bottom:12px;z-index:40;font-size:.85em;padding:.45em .9em;border-radius:999px;background:#fff;border:2.5px solid #161616;box-shadow:3px 3px 0 #161616;cursor:pointer}
   .sndbtn.off{background:#eee;color:#888}
+  .sndbtn.blocked{background:#ffcc29;animation:tpulse 1s ease-in-out infinite}
   /* 상황·토론 화면: 오른쪽 패널을 치우고 글자를 크게 */
   main.full .sit .story{font-size:2.15em;line-height:1.65}
   main.full .sit .hint{font-size:1.85em;line-height:1.45}
@@ -1071,7 +1072,7 @@ function drumroll(dur){
   while(t<dur){ const p=t/dur, gap=.11-.075*p;
     const src=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain();
     src.buffer=buf; f.type="bandpass"; f.frequency.value=180+120*Math.random(); f.Q.value=.8;
-    const vol=(.25+.55*p)*(k%2?.8:1);
+    const vol=(.45+.95*p)*(k%2?.8:1);
     g.gain.setValueAtTime(vol,t0+t); g.gain.exponentialRampToValueAtTime(.001,t0+t+.09);
     src.connect(f); f.connect(g); g.connect((out()||a.destination)); src.start(t0+t); src.stop(t0+t+.1);
     t+=gap; k++; }
@@ -1173,7 +1174,7 @@ function moneyRain(n,big){
 /* ===================== 소리: 배경음악 · 효과음 ===================== */
 let SOUND_ON=(()=>{try{return localStorage.getItem("skSound")!=="off";}catch(e){return true;}})();
 let MASTER=null;
-function out(){ const a=ac(); if(!a) return null; if(!MASTER){ MASTER=a.createGain(); MASTER.gain.value=SOUND_ON?1:0; MASTER.connect((out()||a.destination)); } return MASTER; }
+function out(){ const a=ac(); if(!a) return null; if(!MASTER){ MASTER=a.createGain(); MASTER.gain.value=SOUND_ON?1:0; const cp=a.createDynamicsCompressor(); cp.threshold.value=-20; cp.knee.value=10; cp.ratio.value=5; cp.attack.value=.004; cp.release.value=.2; const mk=a.createGain(); mk.gain.value=1.3; MASTER.connect(cp); cp.connect(mk); mk.connect(a.destination); } return MASTER; }
 const mf=m=>440*Math.pow(2,(m-69)/12);
 /* 배경음악: C-Am-F-G 8마디 루프 */
 const BGM={on:false,step:0,next:0,iv:null,gain:null,
@@ -1187,9 +1188,9 @@ function note(a,dest,type,freq,t,len,vol){ const o=a.createOscillator(),g=a.crea
 let HAT=null;
 function bgmStep(a,i,t){
   const d=BGM.gain, bar=Math.floor(i/8)%8, s=i%8, L=.25;
-  const m=BGM.mel[i%64]; if(m) note(a,d,"square",mf(m),t,L*.9,.045);
-  if(s%2===0) note(a,d,"triangle",mf(BGM.bass[bar]+(s===4?12:0)),t,L*1.6,.16);
-  if(s%2===1) BGM.chords[bar].forEach(n=>note(a,d,"square",mf(n),t,.09,.018));
+  const m=BGM.mel[i%64]; if(m) note(a,d,"square",mf(m),t,L*.9,.09);
+  if(s%2===0) note(a,d,"triangle",mf(BGM.bass[bar]+(s===4?12:0)),t,L*1.6,.3);
+  if(s%2===1) BGM.chords[bar].forEach(n=>note(a,d,"square",mf(n),t,.09,.035));
   if(!HAT){ HAT=a.createBuffer(1,a.sampleRate*.05,a.sampleRate); const x=HAT.getChannelData(0); for(let k=0;k<x.length;k++) x[k]=Math.random()*2-1; }
   const h=a.createBufferSource(), hf=a.createBiquadFilter(), hg=a.createGain(); h.buffer=HAT; hf.type="highpass"; hf.frequency.value=7000;
   hg.gain.setValueAtTime(s%2?.05:.03,t); hg.gain.exponentialRampToValueAtTime(.0001,t+.04); h.connect(hf); hf.connect(hg); hg.connect(d); h.start(t);
@@ -1198,7 +1199,7 @@ function bgmStep(a,i,t){
 }
 function bgmStart(){
   const a=ac(), o=out(); if(!a||!o||BGM.on) return;
-  BGM.on=true; BGM.gain=a.createGain(); BGM.gain.gain.setValueAtTime(.0001,a.currentTime); BGM.gain.gain.exponentialRampToValueAtTime(.55,a.currentTime+1); BGM.gain.connect(o);
+  BGM.on=true; BGM.gain=a.createGain(); BGM.gain.gain.setValueAtTime(.0001,a.currentTime); BGM.gain.gain.exponentialRampToValueAtTime(.8,a.currentTime+.6); BGM.gain.connect(o);
   BGM.next=a.currentTime+.1;
   BGM.iv=setInterval(()=>{ while(BGM.next<a.currentTime+.2){ bgmStep(a,BGM.step,BGM.next); BGM.step=(BGM.step+1)%64; BGM.next+=.25; } },40);
 }
@@ -1216,18 +1217,21 @@ function tick(odd,hurry){
   const a=ac(), o=out(); if(!a||!o) return; const t=a.currentTime;
   const src=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain();
   src.buffer=noiseBuf(a,.03); f.type="bandpass"; f.frequency.value=odd?3200:2300; f.Q.value=6;
-  const v=hurry?.9:.55; g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.0001,t+.03);
+  const v=hurry?2.8:2; g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.0001,t+.03);
   src.connect(f); f.connect(g); g.connect(o); src.start(t);
-  note(a,o,"sine",odd?1400:1050,t,.04,hurry?.18:.1);
+  note(a,o,"sine",odd?1400:1050,t,.06,hurry?.75:.5);
 }
 function soundBtnHTML(){ return `<button id="sndBtn" class="sndbtn ${SOUND_ON?'':'off'}" title="소리 켜기/끄기">${SOUND_ON?'🔊 소리 켜짐':'🔇 소리 꺼짐'}</button>`; }
 function wireSound(){
   let b=$("sndBtn"); if(!b){ document.body.insertAdjacentHTML("beforeend",soundBtnHTML()); b=$("sndBtn"); }
   b.onclick=(e)=>{ e.stopPropagation(); SOUND_ON=!SOUND_ON; try{localStorage.setItem("skSound",SOUND_ON?"on":"off");}catch(_){}
     const o=out(); if(o){ o.gain.cancelScheduledValues(0); o.gain.value=SOUND_ON?1:0; }
-    b.outerHTML=soundBtnHTML(); wireSound(); bgmSync(); };
+    b.outerHTML=soundBtnHTML(); wireSound(); bgmSync(); if(SOUND_ON) chime(); };
 }
-document.addEventListener("pointerdown",()=>{ if(!AC){ ac(); out(); } bgmSync(); },{capture:true});
+function unlockAudio(){ const a=ac(); out(); if(a&&a.state!=="running"){ try{a.resume().then(()=>{bgmSync();sndState();});}catch(e){} } bgmSync(); sndState(); }
+["pointerdown","click","touchend","keydown"].forEach(ev=>document.addEventListener(ev,unlockAudio,{capture:true}));
+function sndState(){ const b=$("sndBtn"); if(!b) return; const ok=AC&&AC.state==="running"; b.classList.toggle("blocked",SOUND_ON&&AC&&!ok); }
+function chime(){ const a=ac(), o=out(); if(!a||!o) return; const t=a.currentTime; [72,76,79].forEach((m,i)=>note(a,o,"triangle",mf(m),t+i*.09,.3,.3)); }
 
 /* ===================== 오른쪽: 순위 막대 ===================== */
 let raceBuilt=false;
