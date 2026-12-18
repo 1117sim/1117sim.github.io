@@ -944,7 +944,9 @@ const GK_W={sell:3,limit2:2,div:2,ins:2,swap:2,fee:1.5,rumor:1.5};
 const FX_BADGE={limit2:"🚀 한도 2배",ins:"🛡️ 손실 보험",swap:"🔄 바꾸기권",fee:"🧾 수수료 1%",rumor:"📢 찌라시: 사기만 가능"};
 function fxOf(i){ return ((S.fx||{})[roundIndex()]||{})[i]||{}; }
 function gkDraw(t){
-  const has=stockVal(t)>0, pool=Object.keys(GK_W).filter(k=>has||!["sell","div"].includes(k));
+  // 좋은 카드 50% · 나쁜 카드 50%로 먼저 정하고, 그 안에서 카드를 고름
+  const has=stockVal(t)>0, good=Math.random()<.5;
+  const pool=Object.keys(GK_W).filter(k=>GK_CARDS[k].good===good&&(has||!["sell","div"].includes(k)));
   let x=Math.random()*pool.reduce((s,k)=>s+GK_W[k],0);
   for(const k of pool){ x-=GK_W[k]; if(x<=0) return k; } return pool[pool.length-1];
 }
@@ -983,9 +985,13 @@ function gkHTML(){
 }
 let gkRolling=false;
 function gkRoll(){
-  if(gkRolling) return; const g=S.gk; const pool=S.teams.map((_,i)=>i).filter(i=>!g.picks.includes(i)); if(!pool.length) return;
+  if(gkRolling) return; const g=S.gk; let pool=S.teams.map((_,i)=>i).filter(i=>!g.picks.includes(i)); if(!pool.length) return;
+  // 이미 받은 모둠은 확률을 낮춰요 (다시 걸릴 수는 있지만 덜 자주): 0번 1 · 1번 0.35 · 2번 0.12
+  const cnt=S.gkCnt||(S.gkCnt=S.teams.map(()=>0)), wt=i=>Math.pow(.35,cnt[i]||0);
+  let x=Math.random()*pool.reduce((s,i)=>s+wt(i),0), target=pool[pool.length-1];
+  for(const i of pool){ x-=wt(i); if(x<=0){ target=i; break; } }
   gkRolling=true; bgmStop();
-  const target=pool[Math.random()*pool.length|0], N=S.teams.length;
+  const N=S.teams.length;
   let cur=Math.random()*N|0, steps=18+N+((target-cur-(18+N))%N+N)%N, k=0;
   const btn=$("gkRoll"); if(btn) btn.disabled=true;
   const hop=()=>{
@@ -993,7 +999,7 @@ function gkRoll(){
     cur=(cur+1)%N; const el=$("gkc"+cur); if(el) el.classList.add("hot"); tick(k%2===0,k>steps-5);
     k++;
     if(k<steps) setTimeout(hop,55+Math.pow(k/steps,3)*380);
-    else setTimeout(()=>{ g.picks.push(cur); gkRolling=false; save(); render(); crash(false); bgmSync(); },450);
+    else setTimeout(()=>{ g.picks.push(cur); S.gkCnt[cur]=(S.gkCnt[cur]||0)+1; gkRolling=false; save(); render(); crash(false); bgmSync(); },450);
   };
   // cur 다음 칸부터 steps번 이동하면 target에 멈추도록 맞춤
   steps=((target-cur)%N+N)%N; if(steps===0) steps=N; steps+=N*2;
